@@ -1,0 +1,31 @@
+# Local dev setup & private planning docs
+.dev/
+dev-docs/
+check-env.ps1
+env-run.txt
+todolist.md
+
+# Rust
+/target/
+**/*.rs.bk
+
+# CEF prebuilt binary cache
+.cef-cache/
+
+# Node / Svelte UI
+node_modules/
+ui/dist/
+ui/.svelte-kit/
+ui/coverage/
+*.tsbuildinfo
+pnpm-debug.log*
+
+# Secrets / local environment
+.env
+.env.local
+.env.*.local
+
+# OS / Editor / Logs
+.DS_Store
+Thumbs.db
+*.log

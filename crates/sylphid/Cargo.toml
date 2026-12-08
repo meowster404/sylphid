@@ -1,0 +1,12 @@
+[package]
+name = "sylphid"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sylphid Browser application binary"
+
+[lints]
+workspace = true
+
+[dependencies]
+engine = { path = "../engine" }
