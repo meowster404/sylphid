@@ -38,7 +38,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Cache prebuilt CEF binaries
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cef-cache
           key: cef-${{ runner.os }}-${{ env.CEF_VERSION }}
