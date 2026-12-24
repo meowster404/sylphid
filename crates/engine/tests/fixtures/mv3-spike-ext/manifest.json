@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Sylphid MV3 Spike",
+  "version": "0.1.0",
+  "description": "Phase 0 spike extension to verify MV3 APIs in CEF",
+  "permissions": ["storage", "tabs"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Sylphid MV3 Spike",
+    "default_popup": "popup.html"
+  }
+}

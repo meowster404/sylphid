@@ -1,0 +1,72 @@
+/*
+ * Single source of truth for ALL Sylphid UI fonts and typography tokens.
+ * Imported once in src/main.ts.
+ */
+
+@font-face {
+  font-family: 'Philosopher';
+  src: url('./fonts/Philosopher-Regular.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Philosopher';
+  src: url('./fonts/Philosopher-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Figtree';
+  src: url('./fonts/Figtree-Variable.woff2') format('woff2');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+.browser-shell {
+  --font-brand: 'Philosopher', Georgia, serif;
+  --font-ui: 'Figtree', system-ui, sans-serif;
+
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.browser-shell input,
+.browser-shell select,
+.browser-shell button {
+  font-family: var(--font-ui);
+}
+
+.brand-wordmark {
+  font-family: var(--font-brand);
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+
+.brand-headline {
+  font-family: var(--font-brand);
+  font-weight: 400;
+  font-style: normal;
+  font-size: 32px;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+/* Horizontal lockup: wordmark to the right of icon, ~0.5x height, ~0.25x width gap */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-lockup .brand-wordmark {
+  font-size: 28px;
+  line-height: 1;
+}
