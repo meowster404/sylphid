@@ -1,16 +1,26 @@
-# Local dev setup & private planning docs
+# Local dev setup, AI notes & private planning docs
 .dev/
 dev-docs/
+docs/
 check-env.ps1
 env-run.txt
 todolist.md
+CLAUDE.md
 
 # Rust
 /target/
 **/*.rs.bk
+*.pdb
+*.profraw
+*.profdata
 
-# CEF prebuilt binary cache
+# CEF prebuilt binary cache & local test profiles
 .cef-cache/
+.tmp-profile*/
+blob_storage/
+GPUCache/
+Local Storage/
+Session Storage/
 
 # Node / Svelte UI
 node_modules/
@@ -19,6 +29,18 @@ ui/.svelte-kit/
 ui/coverage/
 *.tsbuildinfo
 pnpm-debug.log*
+
+# Test outputs, scratch scripts & temporary artifacts
+test-results/
+playwright-report/
+coverage/
+*.lcov
+scratch/
+tmp/
+*.tmp
+*.bak
+*.orig
+*.har
 
 # Secrets / local environment
 .env
@@ -29,3 +51,5 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 *.log
+.vscode/
+.idea/

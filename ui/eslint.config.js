@@ -10,6 +10,21 @@ export default tseslint.config(
   prettier,
   ...svelte.configs['flat/prettier'],
   {
+    languageOptions: {
+      globals: {
+        HTMLDivElement: 'readonly',
+        HTMLElement: 'readonly',
+        HTMLSpanElement: 'readonly',
+        KeyboardEvent: 'readonly',
+        SubmitEvent: 'readonly',
+        URL: 'readonly',
+        navigator: 'readonly',
+        setTimeout: 'readonly',
+        window: 'readonly'
+      }
+    }
+  },
+  {
     files: ['**/*.svelte', '**/*.svelte.ts'],
     languageOptions: {
       parserOptions: {

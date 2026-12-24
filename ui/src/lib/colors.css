@@ -1,0 +1,139 @@
+/*
+ * Single source of truth for ALL Sylphid UI colors and theme styles.
+ * Do not define hex, rgb(), rgba(), hsl(), or oklch() colors in any other file.
+ */
+
+.browser-shell {
+  /* Shared semantic colors */
+  --accent-text: #ffffff;
+  --star-active: #f59e0b;
+  --danger: #f87171;
+  --backdrop: rgba(5, 10, 20, 0.74);
+  --focus: #5eead4;
+
+  /* Tab group palette */
+  --group-1: #14b8a6;
+  --group-2: #3b82f6;
+  --group-3: #f59e0b;
+  --group-4: #ec4899;
+  --group-5: #8b5cf6;
+
+  /* Default theme: Midnight (Vercel / Resend / Cockroach Labs dark craft) */
+  --bg: #090d16;
+  --canvas-glow: radial-gradient(
+    ellipse 70% 45% at 50% 0%,
+    rgba(20, 184, 166, 0.12),
+    transparent 70%
+  );
+  --bg-chrome: #0d1320;
+  --bg-surface: #121a2b;
+  --bg-elevated: #162035;
+  --bg-active: #1a253c;
+  --bg-hover: #1e2b45;
+  --border: rgba(148, 163, 184, 0.14);
+  --border-control: rgba(148, 163, 184, 0.34);
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #0f766e;
+  --accent-soft: #5eead4;
+  --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-inset: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 18px 40px rgba(0, 0, 0, 0.5);
+  --shadow-active: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --radius-tab: 8px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --radius-pill: 999px;
+  --surface-blur: none;
+}
+
+.browser-shell[data-theme='daylight'] {
+  --danger: #dc2626;
+  --backdrop: rgba(15, 23, 42, 0.42);
+  --focus: #0f766e;
+  --bg: #ffffff;
+  --canvas-glow: radial-gradient(
+    ellipse 75% 45% at 50% 0%,
+    rgba(15, 118, 110, 0.07),
+    transparent 70%
+  );
+  --bg-chrome: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-active: #edf2f7;
+  --bg-hover: #f1f5f9;
+  --border: rgba(15, 23, 42, 0.1);
+  --border-control: #7c8ba1;
+  --text: #090d16;
+  --muted: #475569;
+  --accent: #0f766e;
+  --accent-soft: #0f766e;
+  --shadow-control: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 1px rgba(15, 23, 42, 0.03);
+  --shadow-inset: inset 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-elevated: 0 12px 32px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
+  --shadow-active: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  --radius-tab: 8px;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --surface-blur: none;
+}
+
+.browser-shell[data-theme='neumorph'] {
+  --danger: #dc2626;
+  --backdrop: rgba(30, 41, 59, 0.45);
+  --focus: #0f766e;
+  --bg: #e6ebf2;
+  --canvas-glow: none;
+  --bg-chrome: #e6ebf2;
+  --bg-surface: #e6ebf2;
+  --bg-elevated: #ebeff6;
+  --bg-active: #e2e8f0;
+  --bg-hover: #eaeff5;
+  --border: rgba(255, 255, 255, 0.55);
+  --border-control: rgba(163, 177, 198, 0.45);
+  --text: #1e293b;
+  --muted: #475569;
+  --accent: #0f766e;
+  --accent-soft: #0f766e;
+  --shadow-control: 4px 4px 8px rgba(163, 177, 198, 0.65), -4px -4px 8px rgba(255, 255, 255, 0.9);
+  --shadow-inset:
+    inset 3px 3px 6px rgba(163, 177, 198, 0.6), inset -3px -3px 6px rgba(255, 255, 255, 0.85);
+  --shadow-elevated:
+    9px 9px 20px rgba(163, 177, 198, 0.7), -9px -9px 20px rgba(255, 255, 255, 0.92);
+  --shadow-active:
+    inset 3px 3px 6px rgba(163, 177, 198, 0.6), inset -3px -3px 6px rgba(255, 255, 255, 0.85);
+  --radius-tab: 10px;
+  --radius-control: 10px;
+  --radius-panel: 16px;
+  --surface-blur: none;
+}
+
+.browser-shell[data-theme='breeze'] {
+  --backdrop: rgba(4, 15, 22, 0.72);
+  --focus: #5eead4;
+  --bg: #06131c;
+  --canvas-glow: radial-gradient(
+    ellipse 80% 55% at 50% 0%,
+    rgba(20, 184, 166, 0.22),
+    transparent 72%
+  );
+  --bg-chrome: rgba(10, 29, 38, 0.78);
+  --bg-surface: rgba(16, 42, 54, 0.72);
+  --bg-elevated: rgba(15, 39, 50, 0.92);
+  --bg-active: rgba(15, 118, 110, 0.28);
+  --bg-hover: rgba(45, 212, 191, 0.14);
+  --border: rgba(94, 234, 212, 0.24);
+  --border-control: #3a7c7b;
+  --text: #ecfeff;
+  --muted: #99d5d0;
+  --accent: #0f766e;
+  --accent-soft: #5eead4;
+  --shadow-control: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-elevated: 0 20px 44px rgba(0, 0, 0, 0.55);
+  --shadow-active: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --radius-tab: 11px;
+  --radius-control: 11px;
+  --radius-panel: 16px;
+  --surface-blur: blur(14px);
+}

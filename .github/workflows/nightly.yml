@@ -1,0 +1,133 @@
+name: Nightly Build & Benchmarks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
+
+jobs:
+  nightly-build:
+    name: Nightly Package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x86_64
+          - os: macos-latest
+            target: macos-aarch64
+          - os: ubuntu-latest
+            target: linux-x86_64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Setup sccache
+        uses: mozilla-actions/sccache-action@v0.0.9
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - name: Build UI
+        run: |
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui build
+
+      - name: Build Nightly binary
+        env:
+          SYLPHID_CHANNEL: nightly
+        run: cargo build --release -p sylphid --locked
+
+      - name: Package Nightly artifact
+        shell: bash
+        run: |
+          mkdir -p dist-nightly/ui
+          cp -r ui/dist/* dist-nightly/ui/
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp target/release/sylphid.exe dist-nightly/
+          else
+            cp target/release/sylphid dist-nightly/
+          fi
+          tar -czf "sylphid-nightly-${{ matrix.target }}.tar.gz" -C dist-nightly .
+          sha256sum "sylphid-nightly-${{ matrix.target }}.tar.gz" > "sylphid-nightly-${{ matrix.target }}.sha256"
+
+      - name: Upload Nightly artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sylphid-nightly-${{ matrix.target }}
+          path: |
+            sylphid-nightly-${{ matrix.target }}.tar.gz
+            sylphid-nightly-${{ matrix.target }}.sha256
+
+  nightly-manifest:
+    name: Generate Nightly Manifest
+    needs: nightly-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Build nightly-manifest.json
+        run: |
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const assets = {};
+            for (const dir of fs.readdirSync("artifacts")) {
+              const target = dir.replace("sylphid-nightly-", "");
+              const shaFile = path.join("artifacts", dir, `sylphid-nightly-${target}.sha256`);
+              const tarFile = path.join("artifacts", dir, `sylphid-nightly-${target}.tar.gz`);
+              const sha = fs.readFileSync(shaFile, "utf8").trim().split(/\s+/)[0];
+              const size = fs.statSync(tarFile).size;
+              assets[target] = {
+                url: `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/nightly/sylphid-nightly-${target}.tar.gz`,
+                sha256: sha,
+                size_bytes: size,
+                signature: "unsigned-nightly-phase1"
+              };
+            }
+            const manifest = {
+              schema_version: 1,
+              channel: "nightly",
+              version: `0.1.0-nightly.${process.env.GITHUB_RUN_NUMBER}`,
+              published_at: new Date().toISOString(),
+              cef_version: "158.1.0",
+              assets
+            };
+            fs.writeFileSync("nightly-manifest.json", JSON.stringify(manifest, null, 2));
+          '
+
+      - name: Upload nightly-manifest.json
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-manifest
+          path: nightly-manifest.json

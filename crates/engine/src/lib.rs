@@ -2,52 +2,92 @@
 //!
 //! Keeps CEF (and any future engine backend) behind a clean boundary.
 
-use std::fmt;
+pub mod cef;
+pub mod config;
+pub mod error;
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+
+pub use config::{EngineConfig, RuntimeStyleMode};
+pub use error::EngineError;
 
 /// Unique identifier for a browser tab/view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TabId(pub u64);
 
-/// Configuration passed when initializing a browser engine.
-#[derive(Debug, Clone)]
-pub struct EngineConfig {
-    /// Whether this session is ephemeral (Private Mode) with no disk persistence.
-    pub private_mode: bool,
-    /// Optional initial URL to load on startup.
-    pub initial_url: Option<String>,
-}
-
-impl Default for EngineConfig {
-    fn default() -> Self {
-        Self {
-            private_mode: false,
-            initial_url: Some("about:blank".to_owned()),
-        }
-    }
-}
-
-/// Errors returned by an [`Engine`] implementation.
+/// Commands sent from the browser shell / UI server to the CEF UI thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum EngineError {
-    /// Engine failed to initialize.
-    InitFailed(String),
-    /// Requested tab was not found.
-    TabNotFound(TabId),
-    /// Navigation failed.
-    NavigationFailed(String),
+pub enum EngineCommand {
+    OpenTab { tab_id: String, url: String },
+    Navigate { tab_id: String, url: String },
+    SwitchTab { tab_id: String },
+    CloseTab { tab_id: String },
+    GoBack { tab_id: String },
+    GoForward { tab_id: String },
+    Reload { tab_id: String },
+    StopLoading { tab_id: String },
+    SetMuted { tab_id: String, muted: bool },
+    SetChromeFullScreen { full: bool },
 }
 
-impl fmt::Display for EngineError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InitFailed(msg) => write!(f, "engine init failed: {msg}"),
-            Self::TabNotFound(id) => write!(f, "tab not found: {}", id.0),
-            Self::NavigationFailed(msg) => write!(f, "navigation failed: {msg}"),
+/// Events emitted from CEF web views back to the UI shell.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EngineEvent {
+    AddressChanged {
+        tab_id: String,
+        url: String,
+    },
+    TitleChanged {
+        tab_id: String,
+        title: String,
+    },
+    LoadingStateChanged {
+        tab_id: String,
+        loading: bool,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
+}
+
+/// Thread-safe bridge handle shared between the UI HTTP server and CEF.
+#[derive(Debug, Clone, Default)]
+pub struct EngineBridgeHandle {
+    commands: Arc<Mutex<VecDeque<EngineCommand>>>,
+    events: Arc<Mutex<Vec<EngineEvent>>>,
+}
+
+impl EngineBridgeHandle {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push_command(&self, cmd: EngineCommand) {
+        if let Ok(mut q) = self.commands.lock() {
+            q.push_back(cmd);
         }
     }
-}
 
-impl std::error::Error for EngineError {}
+    pub fn drain_commands(&self) -> Vec<EngineCommand> {
+        let Ok(mut q) = self.commands.lock() else {
+            return Vec::new();
+        };
+        q.drain(..).collect()
+    }
+
+    pub fn push_event(&self, event: EngineEvent) {
+        if let Ok(mut evs) = self.events.lock() {
+            evs.push(event);
+        }
+    }
+
+    pub fn drain_events(&self) -> Vec<EngineEvent> {
+        let Ok(mut evs) = self.events.lock() else {
+            return Vec::new();
+        };
+        std::mem::take(&mut *evs)
+    }
+}
 
 /// Abstraction over the underlying web rendering engine (e.g. Chromium via CEF).
 pub trait Engine {
@@ -73,5 +113,24 @@ mod tests {
         let cfg = EngineConfig::default();
         assert!(!cfg.private_mode);
         assert_eq!(cfg.initial_url.as_deref(), Some("about:blank"));
+        assert!(cfg.block_patterns.is_empty());
+        assert!(cfg.profile_dir.is_none());
+    }
+
+    #[test]
+    fn bridge_handle_queues_and_drains_commands_and_events() {
+        let bridge = EngineBridgeHandle::new();
+        bridge.push_command(EngineCommand::OpenTab {
+            tab_id: "tab-1".to_owned(),
+            url: "https://example.com".to_owned(),
+        });
+        bridge.push_event(EngineEvent::TitleChanged {
+            tab_id: "tab-1".to_owned(),
+            title: "Example".to_owned(),
+        });
+        assert_eq!(bridge.drain_commands().len(), 1);
+        assert!(bridge.drain_commands().is_empty());
+        assert_eq!(bridge.drain_events().len(), 1);
+        assert!(bridge.drain_events().is_empty());
     }
 }

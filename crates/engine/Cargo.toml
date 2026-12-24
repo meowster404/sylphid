@@ -9,3 +9,4 @@ description = "Browser engine abstraction trait for Sylphid"
 workspace = true
 
 [dependencies]
+cef = { version = "158.1.0", default-features = false, features = ["resources"] }
