@@ -30,6 +30,9 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
 
       - name: Setup sccache
         uses: mozilla-actions/sccache-action@v0.0.9
@@ -90,6 +93,9 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          components: rustfmt, clippy
 
       - name: Install cargo-audit and cargo-deny
         uses: taiki-e/install-action@v2
