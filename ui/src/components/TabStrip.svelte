@@ -1,5 +1,16 @@
 <script lang="ts">
-  import { MoreHorizontal, Pin, Plus, RotateCcw, Volume2, VolumeX, X } from 'lucide-svelte';
+  import {
+    Globe,
+    Minus,
+    MoreHorizontal,
+    Pin,
+    Plus,
+    RotateCcw,
+    Square,
+    Volume2,
+    VolumeX,
+    X
+  } from 'lucide-svelte';
   import type { ClosedTabRecord, Tab, TabBarPosition, TabGroup } from '../lib/types';
   import ActionIcon from './ActionIcon.svelte';
 
@@ -18,6 +29,9 @@
     onCreateGroup: (name: string, tabId: string) => void;
     onAssignGroup: (tabId: string, groupId: string | null) => void;
     onToggleGroup: (groupId: string) => void;
+    onMinimizeWindow?: () => void;
+    onMaximizeWindow?: () => void;
+    onCloseWindow?: () => void;
   }
 
   let {
@@ -34,11 +48,15 @@
     onToggleMute,
     onCreateGroup,
     onAssignGroup,
-    onToggleGroup
+    onToggleGroup,
+    onMinimizeWindow,
+    onMaximizeWindow,
+    onCloseWindow
   }: Props = $props();
 
   let menuTabId = $state<string | null>(null);
   let newGroupName = $state('');
+  let isMaximized = $state(false);
 
   const isVertical = $derived(position === 'left' || position === 'right');
 
@@ -109,6 +127,10 @@
             {/if}
             {#if tab.loading}
               <span class="spinner" aria-label="Loading"></span>
+            {:else if !tab.pinned}
+              <span class="tab-favicon" aria-hidden="true">
+                <Globe size={13} strokeWidth={1.75} />
+              </span>
             {/if}
             <span class="tab-title">{tab.title}</span>
           </button>
@@ -116,7 +138,8 @@
           <div class="tab-actions">
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn hover-only"
+              class:force-show={tab.muted}
               onclick={() => onToggleMute(tab.id)}
               title={tab.muted ? 'Unmute tab' : 'Mute tab'}
               aria-label={tab.muted ? 'Unmute tab' : 'Mute tab'}
@@ -131,7 +154,7 @@
             </button>
             <button
               type="button"
-              class="icon-btn"
+              class="icon-btn hover-only"
               onclick={() => (menuTabId = menuTabId === tab.id ? null : tab.id)}
               title="Tab options (pin / group)"
               aria-label="Tab options"
@@ -222,19 +245,73 @@
       </ActionIcon>
     </button>
   </div>
+
+  {#if position === 'top' && (onMinimizeWindow || onMaximizeWindow || onCloseWindow)}
+    <div class="window-controls" aria-label="Window controls">
+      <button
+        type="button"
+        class="win-btn"
+        onclick={onMinimizeWindow}
+        title="Minimize"
+        aria-label="Minimize window"
+      >
+        <Minus size={14} strokeWidth={1.75} />
+      </button>
+      <button
+        type="button"
+        class="win-btn"
+        onclick={() => {
+          isMaximized = !isMaximized;
+          onMaximizeWindow?.();
+        }}
+        title={isMaximized ? 'Restore' : 'Maximize'}
+        aria-label={isMaximized ? 'Restore window' : 'Maximize window'}
+      >
+        {#if isMaximized}
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path
+              d="M3.5 3.5V1.5H10.5V8.5H8.5M1.5 3.5H8.5V10.5H1.5V3.5Z"
+              stroke="currentColor"
+              stroke-width="1.25"
+              stroke-linejoin="round"
+            />
+          </svg>
+        {:else}
+          <Square size={12} strokeWidth={1.75} />
+        {/if}
+      </button>
+      <button
+        type="button"
+        class="win-btn close"
+        onclick={onCloseWindow}
+        title="Close"
+        aria-label="Close window"
+      >
+        <X size={14} strokeWidth={1.75} />
+      </button>
+    </div>
+  {/if}
 </div>
 
 <style>
   .tab-strip {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 6px;
-    padding: 6px 10px;
+    padding: 3px 8px 0;
     background: var(--bg-chrome);
     backdrop-filter: var(--surface-blur);
-    border-bottom: 1px solid var(--border);
-    min-height: 40px;
+    border-bottom: 0;
+    min-height: 34px;
     user-select: none;
+  }
+
+  .tab-strip:not(.vertical) {
+    -webkit-app-region: drag;
+  }
+
+  .tab-strip:not(.vertical) :is(.tab-item, .strip-btn, .win-btn, .group-pill, .tab-menu) {
+    -webkit-app-region: no-drag;
   }
 
   .tab-strip.vertical {
@@ -276,10 +353,25 @@
 
   .tabs-list {
     display: flex;
-    flex: 1;
-    gap: 5px;
+    flex: 0 1 auto;
+    gap: 4px;
     overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
     min-width: 0;
+  }
+
+  .strip-controls {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    flex-shrink: 0;
+    gap: 2px;
+    padding-bottom: 4px;
+  }
+
+  .tabs-list::-webkit-scrollbar {
+    display: none;
   }
 
   .tab-strip.vertical .tabs-list {
@@ -291,21 +383,33 @@
     position: relative;
     display: flex;
     align-items: center;
+    flex: 1 1 160px;
     max-width: 220px;
-    min-width: 120px;
-    background: var(--bg-surface);
+    min-width: 56px;
+    background: transparent;
     border: 1px solid transparent;
-    border-radius: var(--radius-tab);
-    padding: 2px 4px;
-    box-shadow: var(--shadow-control);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    padding: 2px 6px;
     transition:
       background-color 140ms var(--ease-out),
       border-color 140ms var(--ease-out);
   }
 
+  .tab-item:not(.active)::after {
+    content: '';
+    position: absolute;
+    right: -3px;
+    top: 24%;
+    bottom: 24%;
+    width: 1px;
+    background: var(--border);
+  }
+
   .tab-strip.vertical .tab-item {
     max-width: none;
     width: 100%;
+    border-radius: var(--radius-tab);
   }
 
   .tab-item.pinned {
@@ -314,9 +418,84 @@
   }
 
   .tab-item.active {
-    background: var(--bg-active);
-    border-color: var(--grp-color, var(--accent));
-    box-shadow: var(--shadow-active);
+    background: var(--bg-surface);
+    border-color: transparent;
+    padding-bottom: 3px;
+    z-index: 2;
+  }
+
+  .tab-strip:not(.vertical) .tab-item.active::before,
+  .tab-strip:not(.vertical) .tab-item.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+  }
+
+  .tab-strip:not(.vertical) .tab-item.active::before {
+    left: -10px;
+    background: radial-gradient(circle at 0 0, transparent 10px, var(--bg-surface) 10.5px);
+  }
+
+  .tab-strip:not(.vertical) .tab-item.active::after {
+    right: -10px;
+    background: radial-gradient(circle at 100% 0, transparent 10px, var(--bg-surface) 10.5px);
+  }
+
+  .tab-favicon {
+    display: inline-flex;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .icon-btn.hover-only:not(.force-show) {
+    display: none;
+  }
+
+  .tab-item:hover .icon-btn.hover-only,
+  .tab-item:focus-within .icon-btn.hover-only {
+    display: inline-flex;
+  }
+
+  .window-controls {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    flex-shrink: 0;
+    gap: 2px;
+    margin-left: auto;
+    padding-left: 28px;
+    padding-bottom: 4px;
+  }
+
+  .win-btn {
+    width: 30px;
+    height: 26px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--ease-out),
+      color 120ms var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .win-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .win-btn.close:hover {
+      background: var(--danger);
+      color: var(--text-on-accent);
+    }
   }
 
   .tab-main {

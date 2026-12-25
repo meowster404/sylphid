@@ -17,7 +17,7 @@
   </a>
   <img src="https://img.shields.io/badge/rust-1.100.1-orange.svg" alt="Rust 1.100.1" />
   <img src="https://img.shields.io/badge/ui-Svelte%205%20%2B%20TypeScript-ff3e00.svg" alt="Svelte 5 + TypeScript" />
-  <img src="https://img.shields.io/badge/status-Phase%201%20(Core%20Browser)-0f766e.svg" alt="Status: Phase 1" />
+  <img src="https://img.shields.io/badge/status-Phase%201%20(v0.1.0)-0f766e.svg" alt="Status: Phase 1 (v0.1.0)" />
 </p>
 
 ---
@@ -45,7 +45,10 @@
 
 - **Pre-Development & CI:** Trunk-based workflow on `main` (rulesets + status checks), cross-OS CI matrix (`Windows`, `macOS`, `Ubuntu`), `cargo audit`, `cargo deny`, `gitleaks`, and Dependabot.
 - **Phase 0 (Prototype & Spikes) — Complete:** Verified CEF window rendering, MV3 extension loading (`service_worker`, `content_scripts`, `chrome.storage`, `chrome.tabs`), request-level blocking, per-profile & Private Mode cookie isolation, DoH hooks, codec support, and baseline metrics in [docs/decisions/](./docs/decisions/README.md).
-- **Phase 1 (Core Browser) — In Progress:** Svelte 5 + TypeScript UI shell implemented and tested; next up are Rust/CEF IPC wiring, SQLite migrations, auto-updater, and 100-site compatibility testing.
+- **Phase 1 (Core Browser, `v0.1.0`) — Complete:**
+  - **Live Chromium Multi-Tab Shell:** Svelte 5 + TypeScript UI wired to CEF Alloy `BrowserView`s via local IPC, with frameless Windows 11 rounded-corner window, integrated controls, and embedded app icon.
+  - **Persistence & Migrations (`crates/storage`):** Bundled SQLite `ProfileStore` (`PRAGMA user_version`) + separately versioned `settings.json` with `v1`→`v2` fixture migration tests and channel-isolated profile folders.
+  - **Updater & Nightly CI (`crates/updater`):** Manifest/anti-downgrade verification, ADR `0007`, cross-OS Nightly workflow (`.github/workflows/nightly.yml`), 100-site compatibility suite (`tests/compat/`), and cold-start/memory benchmarks (`scripts/bench.ps1`).
 
 ---
 
@@ -53,10 +56,13 @@
 
 | Path | Purpose |
 | --- | --- |
-| [`crates/engine`](./crates/engine) | `Engine` trait, `EngineConfig`, `EngineError`, and CEF backend (`src/cef/`) |
-| [`crates/sylphid`](./crates/sylphid) | Native Rust browser binary entrypoint |
+| [`crates/engine`](./crates/engine) | `Engine` trait, `EngineConfig`, `EngineError`, and CEF multi-tab backend (`src/cef/`) |
+| [`crates/storage`](./crates/storage) | SQLite `ProfileStore`, `settings.json`, schema migrations, and channel profile paths |
+| [`crates/updater`](./crates/updater) | Release manifest validation, anti-downgrade checks, and platform channel helpers |
+| [`crates/sylphid`](./crates/sylphid) | Native Rust browser binary entrypoint & local UI/IPC server (`ui_server.rs`) |
 | [`ui/`](./ui) | Svelte 5 + TypeScript browser shell (`TabStrip`, `NavBar`, panels, Vitest suite) |
-| [`docs/decisions/`](./docs/decisions/README.md) | Architecture Decision Records (ADRs `0001`–`0006`) |
+| [`tests/compat/`](./tests/compat/sites-100.json) | 100-site compatibility list and Playwright screenshot runner |
+| [`scripts/bench.ps1`](./scripts/bench.ps1) | Cold-start latency and working-set memory benchmark script |
 | [`assets/icons/`](./assets/icons/README.md) | App icons and logos (`svg`, `png`, `.ico`, `.icns`, `linux`, `web`) |
 
 ---
@@ -70,11 +76,12 @@
 # 2. Verify prerequisites
 .\check-env.ps1
 
-# 3. Run the CEF prototype window
-cargo run -p sylphid -- https://example.com
-
-# 4. Preview the Svelte UI shell
+# 3. Build the Svelte UI and run Sylphid Browser
 pnpm --dir ui install
+pnpm --dir ui build
+cargo run -p sylphid
+
+# 4. (Optional) Preview only the Svelte UI in a browser
 pnpm --dir ui dev
 ```
 

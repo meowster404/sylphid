@@ -21,6 +21,17 @@ fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--help" | "-h" => {
+                println!(
+                    "Sylphid Browser {}\n\nUsage: sylphid [OPTIONS] [URL]\n\nOptions:\n  --private           Launch in Private Mode (in-memory profile)\n  --profile <DIR>     Use a custom profile directory\n  --channel <NAME>    Release channel (nightly, beta, stable)\n  --block <PATTERN>   Block URLs matching pattern (repeatable)\n  --doh <TEMPLATES>   DNS-over-HTTPS template URL\n  --ext <DIR>         Load unpacked extension directory\n  --debug-port <PORT> Enable Chrome DevTools remote debugging port\n  --runtime <STYLE>   CEF runtime style (default, alloy, chrome)\n  -V, --version       Print version information\n  -h, --help          Print help",
+                    env!("CARGO_PKG_VERSION")
+                );
+                return;
+            }
+            "--version" | "-V" => {
+                println!("sylphid {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
             "--private" => private_mode = true,
             "--profile" => {
                 if let Some(val) = args.next() {

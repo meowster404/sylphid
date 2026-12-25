@@ -1,16 +1,40 @@
 <script lang="ts">
-  import { ArrowUpRight, Search } from 'lucide-svelte';
-  import type { BookmarkEntry, SearchEngine } from '../lib/types';
+  import { ArrowUpRight, Clock, Search } from 'lucide-svelte';
+  import type { BookmarkEntry, HistoryEntry, SearchEngine } from '../lib/types';
   import BrandLogo from './BrandLogo.svelte';
 
   interface Props {
     activeEngine: SearchEngine;
     bookmarks: BookmarkEntry[];
+    history?: HistoryEntry[];
     onNavigate: (input: string) => void;
   }
 
-  let { activeEngine, bookmarks, onNavigate }: Props = $props();
+  let { activeEngine, bookmarks, history = [], onNavigate }: Props = $props();
   let query = $state('');
+  let focused = $state(false);
+
+  const suggestions = $derived.by(() => {
+    const q = query.trim().toLowerCase();
+    const items: { label: string; url: string }[] = [];
+    for (const h of history) {
+      if (items.some((i) => i.url === h.url)) continue;
+      if (!q || h.title.toLowerCase().includes(q) || h.url.toLowerCase().includes(q)) {
+        items.push({ label: h.title || h.url, url: h.url });
+      }
+      if (items.length >= 4) break;
+    }
+    if (items.length < 4) {
+      for (const b of bookmarks) {
+        if (items.some((i) => i.url === b.url)) continue;
+        if (!q || b.title.toLowerCase().includes(q) || b.url.toLowerCase().includes(q)) {
+          items.push({ label: b.title || b.url, url: b.url });
+        }
+        if (items.length >= 4) break;
+      }
+    }
+    return items;
+  });
 
   function handleSearch(e: SubmitEvent) {
     e.preventDefault();
@@ -34,22 +58,43 @@
       <img src="/favicon.svg" alt="Sylphid" width="48" height="48" />
       <span class="brand-wordmark">Sylphid</span>
     </div>
-    <h1 class="brand-headline">Private browsing, uncluttered.</h1>
-    <p class="newtab-sub">Fast Chromium core with zero default telemetry.</p>
+    <h1 class="brand-headline">Browse like the wind.</h1>
   </div>
 
-  <form class="newtab-search" onsubmit={handleSearch}>
-    <BrandLogo id={activeEngine.id} size={18} />
-    <input
-      type="text"
-      bind:value={query}
-      placeholder="Search with {activeEngine.name} or enter URL"
-      aria-label="New tab search"
-    />
-    <button type="submit" class="search-go" aria-label="Search">
-      <Search size={16} strokeWidth={1.75} />
-    </button>
-  </form>
+  <div class="search-shell" class:expanded={focused && suggestions.length > 0}>
+    <form class="newtab-search" onsubmit={handleSearch}>
+      <BrandLogo id={activeEngine.id} size={18} />
+      <input
+        type="text"
+        bind:value={query}
+        onfocus={() => (focused = true)}
+        onblur={() => setTimeout(() => (focused = false), 150)}
+        placeholder="Search with {activeEngine.name} or enter URL"
+        aria-label="New tab search"
+      />
+      <button type="submit" class="search-go" aria-label="Search">
+        <Search size={16} strokeWidth={1.75} />
+      </button>
+    </form>
+
+    {#if focused && suggestions.length > 0}
+      <div class="search-suggestions" role="listbox" aria-label="Recent searches and sites">
+        {#each suggestions as item (item.url)}
+          <button
+            type="button"
+            class="suggestion-row"
+            onmousedown={(e) => {
+              e.preventDefault();
+              onNavigate(item.url);
+            }}
+          >
+            <Clock size={14} strokeWidth={1.75} />
+            <span class="suggestion-label">{item.label}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </div>
 
   {#if bookmarks.length > 0}
     <div class="pinned-grid" aria-label="Pinned sites">
@@ -89,34 +134,75 @@
     margin: 4px 0 0;
   }
 
-  .newtab-sub {
-    margin: 0;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 400;
+  .search-shell {
+    width: 100%;
+    background: var(--bg-surface);
+    backdrop-filter: var(--surface-blur);
+    border: 1px solid var(--border-control);
+    border-radius: 28px;
+    box-shadow: var(--shadow-inset);
+    overflow: hidden;
+    transition: border-color 150ms var(--ease-out);
+  }
+
+  .search-shell.expanded {
+    border-radius: 20px;
+  }
+
+  .search-shell:focus-within {
+    border-color: var(--accent);
+  }
+
+  .search-shell:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 
   .newtab-search {
+    box-sizing: border-box;
     width: 100%;
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 8px 10px 8px 16px;
-    background: var(--bg-surface);
-    backdrop-filter: var(--surface-blur);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-panel);
-    box-shadow: var(--shadow-inset);
-    transition: border-color 150ms var(--ease-out);
   }
 
-  .newtab-search:focus-within {
-    border-color: var(--accent);
+  .search-suggestions {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border);
+    padding: 6px;
   }
 
-  .newtab-search:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
+  .suggestion-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 120ms var(--ease-out),
+      color 120ms var(--ease-out);
+  }
+
+  .suggestion-label {
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .suggestion-row:hover {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
   }
 
   .newtab-search input {
@@ -137,7 +223,8 @@
   .search-go {
     width: 36px;
     height: 36px;
-    border-radius: var(--radius-control);
+    flex-shrink: 0;
+    border-radius: 9999px;
     border: 1px solid transparent;
     background: var(--accent);
     color: var(--accent-text);

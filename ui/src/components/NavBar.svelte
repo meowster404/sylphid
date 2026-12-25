@@ -24,6 +24,7 @@
     isBookmarked: boolean;
     hasActiveDownload: boolean;
     activePanel: PanelKind;
+    useNativeMenu?: boolean;
     onBack: () => void;
     onForward: () => void;
     onReloadOrStop: () => void;
@@ -31,6 +32,7 @@
     onNavigate: (input: string) => void;
     onToggleBookmark: () => void;
     onOpenPanel: (panel: PanelKind) => void;
+    onOpenNativeMenu?: (x: number, y: number) => void;
   }
 
   let {
@@ -39,16 +41,20 @@
     isBookmarked,
     hasActiveDownload,
     activePanel,
+    useNativeMenu = false,
     onBack,
     onForward,
     onReloadOrStop,
     onGoHome,
     onNavigate,
     onToggleBookmark,
-    onOpenPanel
+    onOpenPanel,
+    onOpenNativeMenu
   }: Props = $props();
 
-  let addressInput = $derived(activeTab?.url ?? '');
+  let addressInput = $derived(
+    activeTab?.url && activeTab.url !== 'sylphid://newtab' ? activeTab.url : ''
+  );
   let menuOpen = $state(false);
   let menuEl = $state<HTMLDivElement | null>(null);
 
@@ -169,7 +175,14 @@
         type="button"
         class="nav-btn"
         class:selected={menuOpen}
-        onclick={() => (menuOpen = !menuOpen)}
+        onclick={(e) => {
+          if (useNativeMenu && onOpenNativeMenu) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            onOpenNativeMenu(Math.round(rect.right), Math.round(rect.bottom + 4));
+          } else {
+            menuOpen = !menuOpen;
+          }
+        }}
         title="Sylphid menu"
         aria-label="Sylphid menu"
         aria-expanded={menuOpen}
@@ -214,8 +227,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 7px 14px;
-    background: var(--bg-chrome);
+    padding: 5px 12px;
+    background: var(--bg-surface);
     backdrop-filter: var(--surface-blur);
     border-bottom: 1px solid var(--border);
   }
@@ -229,13 +242,13 @@
 
   .nav-btn {
     position: relative;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-control);
+    width: 34px;
+    height: 34px;
+    border-radius: 9999px;
     border: 1px solid transparent;
-    background: var(--bg-surface);
+    background: transparent;
     color: var(--text);
-    box-shadow: var(--shadow-control);
+    box-shadow: none;
     cursor: pointer;
     font-size: 13px;
     font-weight: 500;
@@ -247,6 +260,12 @@
       background-color 140ms var(--ease-out),
       border-color 140ms var(--ease-out),
       transform 120ms var(--ease-out);
+  }
+
+  :global([data-theme='neumorph']) .nav-btn {
+    border-radius: var(--radius-control);
+    background: var(--bg-surface);
+    box-shadow: var(--shadow-control);
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -290,14 +309,13 @@
     display: flex;
     align-items: center;
     flex: 1;
-    max-width: 680px;
     min-width: 180px;
     gap: 8px;
-    background: var(--bg-surface);
+    background: var(--bg-chrome);
     border: 1px solid var(--border-control);
     box-shadow: var(--shadow-inset);
-    border-radius: var(--radius-control);
-    padding: 5px 10px;
+    border-radius: 9999px;
+    padding: 5px 14px;
     transition: border-color 150ms var(--ease-out);
   }
 

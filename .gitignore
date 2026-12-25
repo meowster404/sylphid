@@ -2,6 +2,7 @@
 .dev/
 dev-docs/
 docs/
+rustup/
 check-env.ps1
 env-run.txt
 todolist.md
@@ -21,6 +22,9 @@ blob_storage/
 GPUCache/
 Local Storage/
 Session Storage/
+*.db
+*.db-wal
+*.db-shm
 
 # Node / Svelte UI
 node_modules/
@@ -30,7 +34,11 @@ ui/coverage/
 *.tsbuildinfo
 pnpm-debug.log*
 
-# Test outputs, scratch scripts & temporary artifacts
+# Test outputs, packaging, scratch scripts & temporary artifacts
+tests/compat/artifacts/
+dist-nightly/
+*.tar.gz
+*.sha256
 test-results/
 playwright-report/
 coverage/

@@ -17,6 +17,8 @@ export interface Tab {
   loading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+  cefCanGoBack?: boolean;
+  cefCanGoForward?: boolean;
   groupId: string | null;
   historyStack: string[];
   historyIndex: number;

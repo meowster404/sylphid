@@ -1,28 +1,98 @@
-use std::{cell::RefCell, collections::HashMap};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use cef::{
     AxisAlignment, BoxLayout, BoxLayoutSettings, Browser, BrowserSettings, BrowserView,
-    BrowserViewDelegate, Callback, CefString, Client, DisplayHandler, Frame, ImplBoxLayout,
-    ImplBrowser, ImplBrowserHost, ImplBrowserView, ImplBrowserViewDelegate, ImplClient,
-    ImplDisplayHandler, ImplFrame, ImplLoadHandler, ImplPanel, ImplPanelDelegate, ImplRequest,
-    ImplRequestHandler, ImplResourceRequestHandler, ImplView, ImplViewDelegate, ImplWindow,
-    ImplWindowDelegate, Insets, LoadHandler, Panel, PanelDelegate, Rect, Request, RequestContext,
-    RequestHandler, ResourceRequestHandler, ReturnValue, RuntimeStyle, Size, View, Window,
-    WindowDelegate, WrapBrowserViewDelegate, WrapClient, WrapDisplayHandler, WrapLoadHandler,
-    WrapPanelDelegate, WrapRequestHandler, WrapResourceRequestHandler, WrapWindowDelegate,
-    browser_view_create, panel_create, quit_message_loop, rc::Rc as _, wrap_browser_view_delegate,
-    wrap_client, wrap_display_handler, wrap_load_handler, wrap_panel_delegate,
-    wrap_request_handler, wrap_resource_request_handler, wrap_window_delegate,
+    BrowserViewDelegate, Callback, CefString, Client, DisplayHandler, DragHandler, DraggableRegion,
+    Frame, ImplBoxLayout, ImplBrowser, ImplBrowserHost, ImplBrowserView, ImplBrowserViewDelegate,
+    ImplClient, ImplDisplayHandler, ImplDragHandler, ImplFrame, ImplLoadHandler, ImplPanel,
+    ImplPanelDelegate, ImplRequest, ImplRequestHandler, ImplResourceRequestHandler, ImplView,
+    ImplViewDelegate, ImplWindow, ImplWindowDelegate, Insets, LoadHandler, Panel, PanelDelegate,
+    Rect, Request, RequestContext, RequestHandler, ResourceRequestHandler, ReturnValue,
+    RuntimeStyle, Size, View, Window, WindowDelegate, WrapBrowserViewDelegate, WrapClient,
+    WrapDisplayHandler, WrapDragHandler, WrapLoadHandler, WrapPanelDelegate, WrapRequestHandler,
+    WrapResourceRequestHandler, WrapWindowDelegate, browser_view_create, panel_create,
+    quit_message_loop, rc::Rc as _, wrap_browser_view_delegate, wrap_client, wrap_display_handler,
+    wrap_drag_handler, wrap_load_handler, wrap_panel_delegate, wrap_request_handler,
+    wrap_resource_request_handler, wrap_window_delegate,
 };
 
 use crate::{EngineBridgeHandle, EngineCommand, EngineEvent, config::RuntimeStyleMode};
 
-const CHROME_BAR_HEIGHT: i32 = 94;
+const DEFAULT_CHROME_BAR_HEIGHT: i32 = 82;
+
+thread_local! {
+    static CHROME_BAR_HEIGHT: Cell<i32> = const { Cell::new(DEFAULT_CHROME_BAR_HEIGHT) };
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_rounded_corners(window: &Window) {
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: cef::sys::cef_window_handle_t,
+            dw_attribute: u32,
+            pv_attribute: *const u32,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut std::ffi::c_void;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn LoadIconW(
+            h_instance: *mut std::ffi::c_void,
+            lp_icon_name: *const u16,
+        ) -> *mut std::ffi::c_void;
+        fn SendMessageW(
+            h_wnd: cef::sys::cef_window_handle_t,
+            msg: u32,
+            w_param: usize,
+            l_param: isize,
+        ) -> isize;
+    }
+
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWCP_ROUND: u32 = 2;
+    const WM_SETICON: u32 = 0x0080;
+    const ICON_SMALL: usize = 0;
+    const ICON_BIG: usize = 1;
+
+    let hwnd = window.window_handle();
+    if !hwnd.0.is_null() {
+        let pref = DWMWCP_ROUND;
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_WINDOW_CORNER_PREFERENCE,
+                &pref,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let h_instance = GetModuleHandleW(std::ptr::null());
+            // winresource embeds the primary application icon at resource ID 1 (and/or 32512).
+            let h_icon = LoadIconW(h_instance, std::ptr::without_provenance::<u16>(1));
+            if !h_icon.is_null() {
+                let icon_param = h_icon as isize;
+                let _ = SendMessageW(hwnd, WM_SETICON, ICON_BIG, icon_param);
+                let _ = SendMessageW(hwnd, WM_SETICON, ICON_SMALL, icon_param);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_windows_rounded_corners(_window: &Window) {}
 
 fn to_cef_runtime_style(mode: RuntimeStyleMode) -> RuntimeStyle {
     match mode {
-        RuntimeStyleMode::Default => RuntimeStyle::DEFAULT,
-        RuntimeStyleMode::Alloy => RuntimeStyle::ALLOY,
+        RuntimeStyleMode::Default | RuntimeStyleMode::Alloy => RuntimeStyle::ALLOY,
         RuntimeStyleMode::Chrome => RuntimeStyle::CHROME,
     }
 }
@@ -32,6 +102,7 @@ pub(crate) struct CefShell {
     pub(crate) root_layout: BoxLayout,
     pub(crate) ui_view: BrowserView,
     pub(crate) web_panel: Panel,
+    pub(crate) ui_origin: String,
     pub(crate) tabs: HashMap<String, BrowserView>,
     pub(crate) active_tab_id: Option<String>,
     pub(crate) chrome_full: bool,
@@ -43,6 +114,7 @@ pub(crate) struct CefShell {
 
 thread_local! {
     static SHELL: RefCell<Option<CefShell>> = const { RefCell::new(None) };
+    static MENU_POPUP: RefCell<Option<(Window, Instant)>> = const { RefCell::new(None) };
 }
 
 pub(crate) fn init_shell(shell: CefShell) {
@@ -81,6 +153,7 @@ fn set_chrome_mode(shell: &mut CefShell, full: bool) {
         shell.root_layout.set_flex_for_view(Some(&mut ui_v), 0);
         shell.root_layout.set_flex_for_view(Some(&mut web_v), 1);
     }
+    ui_v.invalidate_layout();
     shell.window.layout();
 }
 
@@ -192,7 +265,184 @@ fn apply_command(shell: &mut CefShell, cmd: EngineCommand) {
         EngineCommand::SetChromeFullScreen { full } => {
             set_chrome_mode(shell, full);
         }
+        EngineCommand::SetChromeHeight { height } => {
+            CHROME_BAR_HEIGHT.with(|c| c.set(height.max(40)));
+            set_chrome_mode(shell, false);
+        }
+        EngineCommand::ShowAppMenu { x: _, y } => {
+            show_app_menu_popup(shell, y);
+        }
+        EngineCommand::OpenPanel { panel } => {
+            MENU_POPUP.with(|cell| {
+                if let Some((popup, _)) = cell.borrow_mut().take() {
+                    popup.close();
+                }
+            });
+            shell.bridge.push_event(EngineEvent::OpenPanel { panel });
+        }
+        EngineCommand::MinimizeWindow => {
+            shell.window.minimize();
+        }
+        EngineCommand::MaximizeOrRestoreWindow => {
+            if shell.window.is_maximized() != 0 {
+                shell.window.restore();
+            } else {
+                shell.window.maximize();
+            }
+        }
+        EngineCommand::CloseWindow => {
+            MENU_POPUP.with(|cell| {
+                if let Some((popup, _)) = cell.borrow_mut().take() {
+                    popup.close();
+                }
+            });
+            shell.window.close();
+        }
     }
+}
+
+wrap_window_delegate! {
+    pub struct SylphidMenuPopupWindowDelegate {
+        browser_view: BrowserView,
+        parent: Window,
+        runtime_style: RuntimeStyleMode,
+        bounds: Rect,
+        opened_at: Instant,
+        was_activated: Cell<bool>,
+    }
+
+    impl ViewDelegate {
+        fn preferred_size(&self, _view: Option<&mut View>) -> Size {
+            Size {
+                width: self.bounds.width,
+                height: self.bounds.height,
+            }
+        }
+    }
+
+    impl PanelDelegate {}
+
+    impl WindowDelegate {
+        fn on_window_created(&self, window: Option<&mut Window>) {
+            let Some(window) = window else {
+                return;
+            };
+            let mut view: View = (&self.browser_view).into();
+            window.add_child_view(Some(&mut view));
+            window.set_bounds(Some(&self.bounds));
+            apply_windows_rounded_corners(window);
+            window.show();
+            window.activate();
+            MENU_POPUP.with(|cell| {
+                *cell.borrow_mut() = Some((window.clone(), self.opened_at));
+            });
+        }
+
+        fn on_window_destroyed(&self, _window: Option<&mut Window>) {
+            MENU_POPUP.with(|cell| {
+                *cell.borrow_mut() = None;
+            });
+        }
+
+        fn on_window_activation_changed(
+            &self,
+            window: Option<&mut Window>,
+            active: ::std::os::raw::c_int,
+        ) {
+            if active != 0 {
+                self.was_activated.set(true);
+                return;
+            }
+            if self.was_activated.get()
+                && self.opened_at.elapsed() > Duration::from_millis(250)
+                && let Some(w) = window
+            {
+                w.close();
+            }
+        }
+
+        fn can_resize(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            0
+        }
+
+        fn is_frameless(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn parent_window(
+            &self,
+            _window: Option<&mut Window>,
+            is_menu: Option<&mut ::std::os::raw::c_int>,
+            can_activate_menu: Option<&mut ::std::os::raw::c_int>,
+        ) -> Option<Window> {
+            if let Some(m) = is_menu {
+                *m = 1;
+            }
+            if let Some(a) = can_activate_menu {
+                *a = 1;
+            }
+            Some(self.parent.clone())
+        }
+
+        fn initial_bounds(&self, _window: Option<&mut Window>) -> Rect {
+            self.bounds.clone()
+        }
+
+        fn window_runtime_style(&self) -> RuntimeStyle {
+            to_cef_runtime_style(self.runtime_style)
+        }
+    }
+}
+
+fn show_app_menu_popup(shell: &mut CefShell, top_offset: i32) {
+    let was_open = MENU_POPUP.with(|cell| {
+        if let Some((existing, _)) = cell.borrow_mut().take() {
+            existing.close();
+            true
+        } else {
+            false
+        }
+    });
+    if was_open {
+        return;
+    }
+
+    let popup_url = format!("{}?popup=menu", shell.ui_origin.trim_end_matches('/'));
+    let mut client = SylphidClient::new(None, Vec::new(), shell.bridge.clone());
+    let cef_url = CefString::from(popup_url.as_str());
+    let browser_settings = BrowserSettings::default();
+    let mut view_delegate = SylphidBrowserViewDelegate::new(shell.runtime_style, false);
+
+    let Some(bv) = browser_view_create(
+        Some(&mut client),
+        Some(&cef_url),
+        Some(&browser_settings),
+        None,
+        shell.request_context.as_mut(),
+        Some(&mut view_delegate),
+    ) else {
+        return;
+    };
+
+    let win_bounds = shell.window.bounds();
+    let popup_w = 216;
+    let popup_h = 210;
+    let popup_bounds = Rect {
+        x: win_bounds.x + win_bounds.width - popup_w - 14,
+        y: win_bounds.y + top_offset.clamp(40, 120),
+        width: popup_w,
+        height: popup_h,
+    };
+
+    let mut delegate = SylphidMenuPopupWindowDelegate::new(
+        bv,
+        shell.window.clone(),
+        shell.runtime_style,
+        popup_bounds,
+        Instant::now(),
+        Cell::new(false),
+    );
+    cef::window_create_top_level(Some(&mut delegate));
 }
 
 wrap_resource_request_handler! {
@@ -303,6 +553,25 @@ wrap_load_handler! {
     }
 }
 
+wrap_drag_handler! {
+    pub struct SylphidDragHandler {}
+
+    impl DragHandler {
+        fn on_draggable_regions_changed(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            regions: Option<&[DraggableRegion]>,
+        ) {
+            SHELL.with(|cell| {
+                if let Some(shell) = cell.borrow().as_ref() {
+                    shell.window.set_draggable_regions(regions);
+                }
+            });
+        }
+    }
+}
+
 wrap_client! {
     pub struct SylphidClient {
         tab_id: Option<String>,
@@ -311,6 +580,14 @@ wrap_client! {
     }
 
     impl Client {
+        fn drag_handler(&self) -> Option<DragHandler> {
+            if self.tab_id.is_none() {
+                Some(SylphidDragHandler::new())
+            } else {
+                None
+            }
+        }
+
         fn request_handler(&self) -> Option<RequestHandler> {
             if self.block_patterns.is_empty() {
                 return None;
@@ -351,7 +628,7 @@ wrap_browser_view_delegate! {
             if self.is_ui_chrome {
                 Size {
                     width: 1280,
-                    height: CHROME_BAR_HEIGHT,
+                    height: CHROME_BAR_HEIGHT.with(|c| c.get()),
                 }
             } else {
                 Size {
@@ -412,6 +689,7 @@ wrap_window_delegate! {
             window.set_title(Some(&title));
             let mut view: View = (&self.browser_view).into();
             window.add_child_view(Some(&mut view));
+            apply_windows_rounded_corners(window);
             window.show();
         }
 
@@ -424,6 +702,7 @@ wrap_window_delegate! {
 wrap_window_delegate! {
     pub struct SylphidWindowDelegate {
         ui_view: BrowserView,
+        ui_origin: String,
         runtime_style: RuntimeStyleMode,
         block_patterns: Vec<String>,
         request_context: Option<RequestContext>,
@@ -481,6 +760,7 @@ wrap_window_delegate! {
                     root_layout,
                     ui_view: self.ui_view.clone(),
                     web_panel,
+                    ui_origin: self.ui_origin.clone(),
                     tabs: HashMap::new(),
                     active_tab_id: None,
                     chrome_full: true,
@@ -493,7 +773,20 @@ wrap_window_delegate! {
                 window.add_child_view(Some(&mut ui_v));
             }
 
+            apply_windows_rounded_corners(window);
             window.show();
+        }
+
+        fn on_window_bounds_changed(&self, _window: Option<&mut Window>, _new_bounds: Option<&Rect>) {
+            MENU_POPUP.with(|cell| {
+                let should_close = cell
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(_, opened)| opened.elapsed() > Duration::from_millis(250));
+                if should_close && let Some((popup, _)) = cell.borrow_mut().take() {
+                    popup.close();
+                }
+            });
         }
 
         fn on_window_destroyed(&self, _window: Option<&mut Window>) {
@@ -504,6 +797,10 @@ wrap_window_delegate! {
         }
 
         fn can_close(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn is_frameless(&self, _window: Option<&mut Window>) -> ::std::os::raw::c_int {
             1
         }
 

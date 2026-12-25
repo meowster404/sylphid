@@ -93,7 +93,7 @@ describe('Phase 1 UI Shell browser state', () => {
   });
 
   it('resolves search queries and formats About version banner', () => {
-    const ddg = BUILTIN_SEARCH_ENGINES[0];
+    const ddg = BUILTIN_SEARCH_ENGINES.find((e) => e.id === 'duckduckgo')!;
     expect(resolveAddressInput('rust cef browser', ddg)).toBe(
       'https://duckduckgo.com/?q=rust%20cef%20browser'
     );
