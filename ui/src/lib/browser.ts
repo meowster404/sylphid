@@ -57,26 +57,8 @@ export function createInitialState(): BrowserState {
     groups: [],
     closedTabs: [],
     history: [],
-    bookmarks: [
-      {
-        id: 'bm-1',
-        title: 'Example Domain',
-        url: 'https://example.com',
-        folder: 'General',
-        createdAt: Date.now()
-      }
-    ],
-    downloads: [
-      {
-        id: 'dl-1',
-        filename: 'sylphid-filter-bundle.json',
-        url: 'https://example.com/sylphid-filter-bundle.json',
-        receivedBytes: 245760,
-        totalBytes: 245760,
-        status: 'completed',
-        startedAt: Date.now() - 60_000
-      }
-    ],
+    bookmarks: [],
+    downloads: [],
     settings: {
       searchEngineId: 'duckduckgo',
       firstRunComplete: false,
@@ -325,7 +307,14 @@ export function navigateActiveTab(
 
 export function goBack(state: BrowserState, bridge?: EngineBridge): BrowserState {
   const active = getActiveTab(state);
-  if (!active || active.historyIndex <= 0) return state;
+  if (!active) return state;
+
+  if (active.cefCanGoBack && !active.url.startsWith('sylphid://')) {
+    bridge?.goBack?.(active.id);
+    return state;
+  }
+
+  if (active.historyIndex <= 0) return state;
 
   const nextIndex = active.historyIndex - 1;
   const url = active.historyStack[nextIndex];
@@ -351,7 +340,14 @@ export function goBack(state: BrowserState, bridge?: EngineBridge): BrowserState
 
 export function goForward(state: BrowserState, bridge?: EngineBridge): BrowserState {
   const active = getActiveTab(state);
-  if (!active || active.historyIndex >= active.historyStack.length - 1) return state;
+  if (!active) return state;
+
+  if (active.cefCanGoForward && !active.url.startsWith('sylphid://')) {
+    bridge?.goForward?.(active.id);
+    return state;
+  }
+
+  if (active.historyIndex >= active.historyStack.length - 1) return state;
 
   const nextIndex = active.historyIndex + 1;
   const url = active.historyStack[nextIndex];
@@ -387,7 +383,11 @@ export function toggleReloadOrStop(state: BrowserState, bridge?: EngineBridge): 
     };
   }
 
-  bridge?.navigate(active.id, active.url);
+  if (!active.url.startsWith('sylphid://') && bridge?.reload) {
+    bridge.reload(active.id);
+  } else {
+    bridge?.navigate(active.id, active.url);
+  }
   return {
     ...state,
     tabs: state.tabs.map((t) =>

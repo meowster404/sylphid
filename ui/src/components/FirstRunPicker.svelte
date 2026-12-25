@@ -165,16 +165,22 @@
   }
 
   .logo-badge {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: var(--radius-control);
-    background: var(--bg-chrome);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-inset);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+  }
+
+  :global([data-theme='neumorph']) .logo-badge {
+    background: var(--bg-chrome);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-inset);
   }
 
   .engine-copy {

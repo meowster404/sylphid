@@ -29,6 +29,12 @@ pub enum EngineCommand {
     StopLoading { tab_id: String },
     SetMuted { tab_id: String, muted: bool },
     SetChromeFullScreen { full: bool },
+    SetChromeHeight { height: i32 },
+    ShowAppMenu { x: i32, y: i32 },
+    OpenPanel { panel: String },
+    MinimizeWindow,
+    MaximizeOrRestoreWindow,
+    CloseWindow,
 }
 
 /// Events emitted from CEF web views back to the UI shell.
@@ -47,6 +53,9 @@ pub enum EngineEvent {
         loading: bool,
         can_go_back: bool,
         can_go_forward: bool,
+    },
+    OpenPanel {
+        panel: String,
     },
 }
 

@@ -9,6 +9,24 @@ export const DEFAULT_VERSION_INFO: VersionInfo = {
 
 export const BUILTIN_SEARCH_ENGINES: SearchEngine[] = [
   {
+    id: 'google',
+    name: 'Google',
+    queryUrl: 'https://www.google.com/search?q=%s',
+    description: 'Standard Google web search'
+  },
+  {
+    id: 'bing',
+    name: 'Microsoft Bing',
+    queryUrl: 'https://www.bing.com/search?q=%s',
+    description: 'Microsoft web search'
+  },
+  {
+    id: 'yahoo',
+    name: 'Yahoo!',
+    queryUrl: 'https://search.yahoo.com/search?p=%s',
+    description: 'Yahoo web search'
+  },
+  {
     id: 'duckduckgo',
     name: 'DuckDuckGo',
     queryUrl: 'https://duckduckgo.com/?q=%s',
@@ -16,21 +34,9 @@ export const BUILTIN_SEARCH_ENGINES: SearchEngine[] = [
   },
   {
     id: 'brave',
-    name: 'Brave Search',
+    name: 'Brave',
     queryUrl: 'https://search.brave.com/search?q=%s',
     description: 'Independent, ad-light search index'
-  },
-  {
-    id: 'ecosia',
-    name: 'Ecosia',
-    queryUrl: 'https://www.ecosia.org/search?q=%s',
-    description: 'Privacy-friendly search that plants trees'
-  },
-  {
-    id: 'google',
-    name: 'Google',
-    queryUrl: 'https://www.google.com/search?q=%s',
-    description: 'Standard Google web search'
   }
 ];
 

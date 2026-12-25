@@ -64,14 +64,36 @@
           />
         </label>
 
-        <label class="setting-field">
-          <span>Home / New Tab URL</span>
-          <input
-            type="text"
-            value={settings.homeUrl}
-            onchange={(e) => onUpdate({ homeUrl: e.currentTarget.value || 'sylphid://newtab' })}
+        <div class="setting-field">
+          <span>Home page</span>
+          <CustomSelect
+            ariaLabel="Home page"
+            value={settings.homeUrl === 'sylphid://newtab' ? 'newtab' : 'custom'}
+            options={[
+              { value: 'newtab', label: 'New Tab page' },
+              { value: 'custom', label: 'Custom web address' }
+            ]}
+            onChange={(val) =>
+              onUpdate({
+                homeUrl:
+                  val === 'newtab'
+                    ? 'sylphid://newtab'
+                    : settings.homeUrl === 'sylphid://newtab'
+                      ? 'https://'
+                      : settings.homeUrl
+              })}
           />
-        </label>
+          {#if settings.homeUrl !== 'sylphid://newtab'}
+            <input
+              type="text"
+              placeholder="https://example.com"
+              aria-label="Custom home web address"
+              value={settings.homeUrl}
+              onchange={(e) =>
+                onUpdate({ homeUrl: e.currentTarget.value.trim() || 'sylphid://newtab' })}
+            />
+          {/if}
+        </div>
       </div>
     {:else}
       <div class="panel-header">

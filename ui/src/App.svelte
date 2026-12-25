@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { Bookmark, Download, History, Info, Settings } from 'lucide-svelte';
   import AboutPage from './components/AboutPage.svelte';
   import BookmarksPanel from './components/BookmarksPanel.svelte';
   import DownloadsPanel from './components/DownloadsPanel.svelte';
@@ -13,9 +14,11 @@
     clearPersistedHistory,
     createEngineBridge,
     deletePersistedBookmark,
+    deletePersistedHistoryEntry,
     fetchBootstrap,
     isLiveBackend,
     persistBookmark,
+    persistDownload,
     persistHistoryEntry,
     persistSettings,
     pollEngineEvents
@@ -42,6 +45,8 @@
   import type { BrowserSettings, PanelKind } from './lib/types';
 
   const bridge = createEngineBridge();
+  const isMenuPopup =
+    typeof window !== 'undefined' && window.location.search.includes('popup=menu');
   let versionInfo = $state(bridge.getVersionInfo());
 
   let browser = $state(createInitialState());
@@ -52,14 +57,16 @@
     activeTab ? browser.bookmarks.some((b) => b.url === activeTab.url) : false
   );
   const hasActiveDownload = $derived(browser.downloads.some((d) => d.status === 'in_progress'));
+  const isWebPageActive = $derived(
+    !browser.activePanel &&
+      browser.settings.firstRunComplete &&
+      activeTab != null &&
+      !activeTab.url.startsWith('sylphid://')
+  );
 
   $effect(() => {
-    const isInternal =
-      Boolean(browser.activePanel) ||
-      !browser.settings.firstRunComplete ||
-      !activeTab ||
-      activeTab.url.startsWith('sylphid://');
-    bridge.setChromeFullScreen?.(isInternal);
+    if (isMenuPopup) return;
+    bridge.setChromeFullScreen?.(!isWebPageActive);
   });
 
   onMount(() => {
@@ -77,33 +84,59 @@
         ...browser,
         settings: data.settings,
         history: data.history,
-        bookmarks: data.bookmarks.length > 0 ? data.bookmarks : browser.bookmarks,
-        downloads: data.downloads.length > 0 ? data.downloads : browser.downloads
+        bookmarks: data.bookmarks,
+        downloads: data.downloads
       };
     });
+
+    if (isMenuPopup) return;
 
     const timer = window.setInterval(() => {
       void pollEngineEvents().then((events) => {
         if (events.length === 0) return;
         let nextTabs = browser.tabs;
+        let nextHistory = browser.history;
+        let nextPanel = browser.activePanel;
         for (const ev of events) {
+          if (ev.type === 'openPanel') {
+            nextPanel = ev.panel as PanelKind;
+            continue;
+          }
           nextTabs = nextTabs.map((t) => {
             if (t.id !== ev.tabId) return t;
             if (ev.type === 'addressChanged') {
+              if (ev.url && ev.url !== t.url && !ev.url.startsWith('sylphid://')) {
+                const entry = {
+                  id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                  title: t.title || ev.url,
+                  url: ev.url,
+                  visitedAt: Date.now()
+                };
+                nextHistory = [entry, ...nextHistory];
+                persistHistoryEntry(entry);
+              }
               return { ...t, url: ev.url };
             }
             if (ev.type === 'titleChanged') {
-              return { ...t, title: ev.title || t.title };
+              const title = ev.title || t.title;
+              if (nextHistory[0] && nextHistory[0].url === t.url && title) {
+                const updated = { ...nextHistory[0], title };
+                nextHistory = [updated, ...nextHistory.slice(1)];
+                persistHistoryEntry(updated);
+              }
+              return { ...t, title };
             }
             return {
               ...t,
               loading: ev.loading,
-              canGoBack: ev.canGoBack,
-              canGoForward: ev.canGoForward
+              cefCanGoBack: ev.canGoBack,
+              cefCanGoForward: ev.canGoForward,
+              canGoBack: ev.canGoBack || t.historyIndex > 0,
+              canGoForward: ev.canGoForward || t.historyIndex < t.historyStack.length - 1
             };
           });
         }
-        browser = { ...browser, tabs: nextTabs };
+        browser = { ...browser, tabs: nextTabs, history: nextHistory, activePanel: nextPanel };
       });
     }, 250);
 
@@ -173,47 +206,40 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div
-  class="browser-shell"
-  data-theme={browser.settings.theme}
-  data-tab-pos={browser.settings.tabBarPosition}
->
-  {#if browser.settings.tabBarPosition === 'top'}
-    <TabStrip
-      tabs={browser.tabs}
-      activeTabId={browser.activeTabId}
-      groups={browser.groups}
-      closedTabs={browser.closedTabs}
-      position={browser.settings.tabBarPosition}
-      onSelect={(id) => (browser = switchTab(browser, id, bridge))}
-      onClose={(id) => (browser = closeTab(browser, id, bridge))}
-      onNewTab={() => (browser = openTab(browser, browser.settings.homeUrl, bridge))}
-      onRestoreClosed={() => (browser = restoreClosedTab(browser, bridge))}
-      onTogglePin={(id) => (browser = togglePinTab(browser, id))}
-      onToggleMute={(id) => (browser = toggleMuteTab(browser, id, bridge))}
-      onCreateGroup={(name, tabId) => (browser = createTabGroup(browser, name, tabId))}
-      onAssignGroup={(tabId, groupId) => (browser = assignTabToGroup(browser, tabId, groupId))}
-      onToggleGroup={(groupId) => (browser = toggleGroupCollapsed(browser, groupId))}
-    />
-  {/if}
-
-  <NavBar
-    {activeTab}
-    {activeEngine}
-    {isBookmarked}
-    {hasActiveDownload}
-    activePanel={browser.activePanel}
-    onBack={() => (browser = goBack(browser, bridge))}
-    onForward={() => (browser = goForward(browser, bridge))}
-    onReloadOrStop={() => (browser = toggleReloadOrStop(browser, bridge))}
-    onGoHome={() => handleNavigate(browser.settings.homeUrl)}
-    onNavigate={handleNavigate}
-    onToggleBookmark={handleToggleBookmark}
-    onOpenPanel={handleOpenPanel}
-  />
-
-  <div class="workspace-body" class:reverse={browser.settings.tabBarPosition === 'right'}>
-    {#if browser.settings.tabBarPosition === 'left' || browser.settings.tabBarPosition === 'right'}
+{#if isMenuPopup}
+  <div class="browser-shell popup-menu-shell" data-theme={browser.settings.theme}>
+    <div class="popup-menu" role="menu" aria-label="Browser menu">
+      <button type="button" role="menuitem" onclick={() => bridge.openPanel?.('history')}>
+        <History size={15} strokeWidth={1.75} />
+        <span>History</span>
+      </button>
+      <button type="button" role="menuitem" onclick={() => bridge.openPanel?.('bookmarks')}>
+        <Bookmark size={15} strokeWidth={1.75} />
+        <span>Bookmarks</span>
+      </button>
+      <button type="button" role="menuitem" onclick={() => bridge.openPanel?.('downloads')}>
+        <Download size={15} strokeWidth={1.75} />
+        <span>Downloads</span>
+      </button>
+      <div class="popup-divider" role="separator"></div>
+      <button type="button" role="menuitem" onclick={() => bridge.openPanel?.('settings')}>
+        <Settings size={15} strokeWidth={1.75} />
+        <span>Settings</span>
+      </button>
+      <button type="button" role="menuitem" onclick={() => bridge.openPanel?.('about')}>
+        <Info size={15} strokeWidth={1.75} />
+        <span>About Sylphid</span>
+      </button>
+    </div>
+  </div>
+{:else}
+  <div
+    class="browser-shell"
+    class:chrome-only={isWebPageActive}
+    data-theme={browser.settings.theme}
+    data-tab-pos={browser.settings.tabBarPosition}
+  >
+    {#if browser.settings.tabBarPosition === 'top'}
       <TabStrip
         tabs={browser.tabs}
         activeTabId={browser.activeTabId}
@@ -229,101 +255,174 @@
         onCreateGroup={(name, tabId) => (browser = createTabGroup(browser, name, tabId))}
         onAssignGroup={(tabId, groupId) => (browser = assignTabToGroup(browser, tabId, groupId))}
         onToggleGroup={(groupId) => (browser = toggleGroupCollapsed(browser, groupId))}
+        onMinimizeWindow={() => bridge.minimizeWindow?.()}
+        onMaximizeWindow={() => bridge.maximizeOrRestoreWindow?.()}
+        onCloseWindow={() => bridge.closeWindow?.()}
       />
     {/if}
 
-    <main class="content-area">
-      {#if browser.activePanel === 'history'}
-        <HistoryPanel
-          entries={browser.history}
-          onOpenUrl={handleNavigate}
-          onDeleteEntry={(id) =>
-            (browser = { ...browser, history: browser.history.filter((h) => h.id !== id) })}
-          onClearAll={() => {
-            browser = { ...browser, history: [] };
-            clearPersistedHistory();
-          }}
-        />
-      {:else if browser.activePanel === 'bookmarks'}
-        <BookmarksPanel
-          bookmarks={browser.bookmarks}
-          onOpenUrl={(url) => (browser = navigateActiveTab(browser, url, bridge))}
-          onAddBookmark={(title, url, folder) =>
-            (browser = {
-              ...browser,
-              bookmarks: [
-                { id: `bm-${Date.now()}`, title, url, folder, createdAt: Date.now() },
-                ...browser.bookmarks
-              ]
-            })}
-          onRemoveBookmark={(id) =>
-            (browser = { ...browser, bookmarks: browser.bookmarks.filter((b) => b.id !== id) })}
-        />
-      {:else if browser.activePanel === 'downloads'}
-        <DownloadsPanel
-          downloads={browser.downloads}
-          onTogglePause={(id) =>
-            (browser = {
-              ...browser,
-              downloads: browser.downloads.map((d) =>
-                d.id === id ? { ...d, status: d.status === 'paused' ? 'in_progress' : 'paused' } : d
-              )
-            })}
-          onCancel={(id) =>
-            (browser = {
-              ...browser,
-              downloads: browser.downloads.map((d) =>
-                d.id === id ? { ...d, status: 'canceled' } : d
-              )
-            })}
-          onClearCompleted={() =>
-            (browser = {
-              ...browser,
-              downloads: browser.downloads.filter((d) => d.status !== 'completed')
-            })}
-        />
-      {:else if browser.activePanel === 'settings'}
-        <SettingsPanel
-          settings={browser.settings}
-          engines={browser.searchEngines}
-          onUpdate={handleUpdateSettings}
-          onReopenPicker={() => handleUpdateSettings({ firstRunComplete: false })}
-        />
-      {:else if browser.activePanel === 'about'}
-        <AboutPage {versionInfo} />
-      {:else}
-        <NewTabPage {activeEngine} bookmarks={browser.bookmarks} onNavigate={handleNavigate} />
-      {/if}
-    </main>
+    <NavBar
+      {activeTab}
+      {activeEngine}
+      {isBookmarked}
+      {hasActiveDownload}
+      activePanel={browser.activePanel}
+      useNativeMenu={isWebPageActive && isLiveBackend()}
+      onBack={() => (browser = goBack(browser, bridge))}
+      onForward={() => (browser = goForward(browser, bridge))}
+      onReloadOrStop={() => (browser = toggleReloadOrStop(browser, bridge))}
+      onGoHome={() => handleNavigate(browser.settings.homeUrl)}
+      onNavigate={handleNavigate}
+      onToggleBookmark={handleToggleBookmark}
+      onOpenPanel={handleOpenPanel}
+      onOpenNativeMenu={(x, y) => bridge.showAppMenu?.(x, y)}
+    />
+
+    {#if !isWebPageActive}
+      <div class="workspace-body" class:reverse={browser.settings.tabBarPosition === 'right'}>
+        {#if browser.settings.tabBarPosition === 'left' || browser.settings.tabBarPosition === 'right'}
+          <TabStrip
+            tabs={browser.tabs}
+            activeTabId={browser.activeTabId}
+            groups={browser.groups}
+            closedTabs={browser.closedTabs}
+            position={browser.settings.tabBarPosition}
+            onSelect={(id) => (browser = switchTab(browser, id, bridge))}
+            onClose={(id) => (browser = closeTab(browser, id, bridge))}
+            onNewTab={() => (browser = openTab(browser, browser.settings.homeUrl, bridge))}
+            onRestoreClosed={() => (browser = restoreClosedTab(browser, bridge))}
+            onTogglePin={(id) => (browser = togglePinTab(browser, id))}
+            onToggleMute={(id) => (browser = toggleMuteTab(browser, id, bridge))}
+            onCreateGroup={(name, tabId) => (browser = createTabGroup(browser, name, tabId))}
+            onAssignGroup={(tabId, groupId) =>
+              (browser = assignTabToGroup(browser, tabId, groupId))}
+            onToggleGroup={(groupId) => (browser = toggleGroupCollapsed(browser, groupId))}
+          />
+        {/if}
+
+        <main class="content-area">
+          {#if browser.activePanel === 'history'}
+            <HistoryPanel
+              entries={browser.history}
+              onOpenUrl={handleNavigate}
+              onDeleteEntry={(id) => {
+                browser = { ...browser, history: browser.history.filter((h) => h.id !== id) };
+                deletePersistedHistoryEntry(id);
+              }}
+              onClearAll={() => {
+                browser = { ...browser, history: [] };
+                clearPersistedHistory();
+              }}
+            />
+          {:else if browser.activePanel === 'bookmarks'}
+            <BookmarksPanel
+              bookmarks={browser.bookmarks}
+              onOpenUrl={handleNavigate}
+              onAddBookmark={(title, url, folder) => {
+                const entry = {
+                  id: `bm-${Date.now()}`,
+                  title,
+                  url,
+                  folder,
+                  createdAt: Date.now()
+                };
+                browser = {
+                  ...browser,
+                  bookmarks: [entry, ...browser.bookmarks]
+                };
+                persistBookmark(entry);
+              }}
+              onRemoveBookmark={(id) => {
+                const removed = browser.bookmarks.find((b) => b.id === id);
+                browser = { ...browser, bookmarks: browser.bookmarks.filter((b) => b.id !== id) };
+                if (removed) {
+                  deletePersistedBookmark(removed.url);
+                }
+              }}
+            />
+          {:else if browser.activePanel === 'downloads'}
+            <DownloadsPanel
+              downloads={browser.downloads}
+              onTogglePause={(id) => {
+                browser = {
+                  ...browser,
+                  downloads: browser.downloads.map((d) =>
+                    d.id === id
+                      ? { ...d, status: d.status === 'paused' ? 'in_progress' : 'paused' }
+                      : d
+                  )
+                };
+                const updated = browser.downloads.find((d) => d.id === id);
+                if (updated) persistDownload(updated);
+              }}
+              onCancel={(id) => {
+                browser = {
+                  ...browser,
+                  downloads: browser.downloads.map((d) =>
+                    d.id === id ? { ...d, status: 'canceled' } : d
+                  )
+                };
+                const updated = browser.downloads.find((d) => d.id === id);
+                if (updated) persistDownload(updated);
+              }}
+              onClearCompleted={() =>
+                (browser = {
+                  ...browser,
+                  downloads: browser.downloads.filter((d) => d.status !== 'completed')
+                })}
+            />
+          {:else if browser.activePanel === 'settings'}
+            <SettingsPanel
+              settings={browser.settings}
+              engines={browser.searchEngines}
+              onUpdate={handleUpdateSettings}
+              onReopenPicker={() => handleUpdateSettings({ firstRunComplete: false })}
+            />
+          {:else if browser.activePanel === 'about'}
+            <AboutPage {versionInfo} />
+          {:else}
+            <NewTabPage
+              {activeEngine}
+              bookmarks={browser.bookmarks}
+              history={browser.history}
+              onNavigate={handleNavigate}
+            />
+          {/if}
+        </main>
+      </div>
+    {/if}
+
+    {#if browser.settings.tabBarPosition === 'bottom'}
+      <TabStrip
+        tabs={browser.tabs}
+        activeTabId={browser.activeTabId}
+        groups={browser.groups}
+        closedTabs={browser.closedTabs}
+        position={browser.settings.tabBarPosition}
+        onSelect={(id) => (browser = switchTab(browser, id, bridge))}
+        onClose={(id) => (browser = closeTab(browser, id, bridge))}
+        onNewTab={() => (browser = openTab(browser, browser.settings.homeUrl, bridge))}
+        onRestoreClosed={() => (browser = restoreClosedTab(browser, bridge))}
+        onTogglePin={(id) => (browser = togglePinTab(browser, id))}
+        onToggleMute={(id) => (browser = toggleMuteTab(browser, id, bridge))}
+        onCreateGroup={(name, tabId) => (browser = createTabGroup(browser, name, tabId))}
+        onAssignGroup={(tabId, groupId) => (browser = assignTabToGroup(browser, tabId, groupId))}
+        onToggleGroup={(groupId) => (browser = toggleGroupCollapsed(browser, groupId))}
+        onMinimizeWindow={() => bridge.minimizeWindow?.()}
+        onMaximizeWindow={() => bridge.maximizeOrRestoreWindow?.()}
+        onCloseWindow={() => bridge.closeWindow?.()}
+      />
+    {/if}
+
+    {#if !browser.settings.firstRunComplete}
+      <FirstRunPicker
+        engines={browser.searchEngines}
+        selectedId={browser.settings.searchEngineId}
+        onConfirm={handleConfirmPicker}
+      />
+    {/if}
   </div>
-
-  {#if browser.settings.tabBarPosition === 'bottom'}
-    <TabStrip
-      tabs={browser.tabs}
-      activeTabId={browser.activeTabId}
-      groups={browser.groups}
-      closedTabs={browser.closedTabs}
-      position={browser.settings.tabBarPosition}
-      onSelect={(id) => (browser = switchTab(browser, id, bridge))}
-      onClose={(id) => (browser = closeTab(browser, id, bridge))}
-      onNewTab={() => (browser = openTab(browser, browser.settings.homeUrl, bridge))}
-      onRestoreClosed={() => (browser = restoreClosedTab(browser, bridge))}
-      onTogglePin={(id) => (browser = togglePinTab(browser, id))}
-      onToggleMute={(id) => (browser = toggleMuteTab(browser, id, bridge))}
-      onCreateGroup={(name, tabId) => (browser = createTabGroup(browser, name, tabId))}
-      onAssignGroup={(tabId, groupId) => (browser = assignTabToGroup(browser, tabId, groupId))}
-      onToggleGroup={(groupId) => (browser = toggleGroupCollapsed(browser, groupId))}
-    />
-  {/if}
-
-  {#if !browser.settings.firstRunComplete}
-    <FirstRunPicker
-      engines={browser.searchEngines}
-      selectedId={browser.settings.searchEngineId}
-      onConfirm={handleConfirmPicker}
-    />
-  {/if}
-</div>
+{/if}
 
 <style>
   :global(html, body, #app) {
@@ -340,6 +439,62 @@
     height: 100%;
     background: var(--bg);
     color: var(--text);
+  }
+
+  .browser-shell.chrome-only {
+    height: 100%;
+    background: var(--bg-surface);
+    overflow: visible;
+  }
+
+  :global(body:has(.browser-shell.chrome-only)) {
+    overflow: hidden;
+  }
+
+  .popup-menu-shell {
+    height: 100%;
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .popup-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    height: 100%;
+    box-sizing: border-box;
+    border-radius: var(--radius-panel);
+    border: 1px solid var(--border);
+  }
+
+  .popup-menu button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 120ms var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .popup-menu button:hover {
+      background: var(--bg-hover);
+    }
+  }
+
+  .popup-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 4px 6px;
   }
 
   .workspace-body {

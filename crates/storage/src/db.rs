@@ -9,6 +9,7 @@ use crate::error::StorageError;
 pub const PROFILE_DB_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct HistoryRecord {
     pub id: String,
     pub title: String,
@@ -17,6 +18,7 @@ pub struct HistoryRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BookmarkRecord {
     pub id: String,
     pub title: String,
@@ -26,6 +28,7 @@ pub struct BookmarkRecord {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DownloadRecord {
     pub id: String,
     pub filename: String,
@@ -161,6 +164,12 @@ impl ProfileStore {
 
     pub fn clear_history(&self) -> Result<(), StorageError> {
         self.conn.execute("DELETE FROM history", [])?;
+        Ok(())
+    }
+
+    pub fn delete_history_entry(&self, id: &str) -> Result<(), StorageError> {
+        self.conn
+            .execute("DELETE FROM history WHERE id = ?1", params![id])?;
         Ok(())
     }
 

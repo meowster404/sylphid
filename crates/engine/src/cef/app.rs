@@ -85,6 +85,7 @@ wrap_browser_process_handler! {
             ) {
                 let mut window_delegate = SylphidWindowDelegate::new(
                     browser_view,
+                    initial_url.to_owned(),
                     self.config.runtime_style,
                     self.config.block_patterns.clone(),
                     request_context,

@@ -32,6 +32,10 @@ struct IpcRequest {
     url: Option<String>,
     muted: Option<bool>,
     full: Option<bool>,
+    height: Option<i32>,
+    x: Option<i32>,
+    y: Option<i32>,
+    panel: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -101,6 +105,8 @@ enum EventPayload {
         can_go_back: bool,
         can_go_forward: bool,
     },
+    #[serde(rename = "openPanel", rename_all = "camelCase")]
+    OpenPanel { panel: String },
 }
 
 impl From<EngineEvent> for EventPayload {
@@ -119,6 +125,7 @@ impl From<EngineEvent> for EventPayload {
                 can_go_back,
                 can_go_forward,
             },
+            EngineEvent::OpenPanel { panel } => Self::OpenPanel { panel },
         }
     }
 }
@@ -241,6 +248,19 @@ fn handle_api(method: &str, path: &str, body: &[u8], ctx: &ServerContext) -> (St
                 "setChromeFullScreen" => EngineCommand::SetChromeFullScreen {
                     full: req.full.unwrap_or(true),
                 },
+                "setChromeHeight" => EngineCommand::SetChromeHeight {
+                    height: req.height.unwrap_or(82),
+                },
+                "showAppMenu" => EngineCommand::ShowAppMenu {
+                    x: req.x.unwrap_or(1200),
+                    y: req.y.unwrap_or(80),
+                },
+                "openPanel" => EngineCommand::OpenPanel {
+                    panel: req.panel.unwrap_or_else(|| "history".to_owned()),
+                },
+                "minimizeWindow" => EngineCommand::MinimizeWindow,
+                "maximizeOrRestoreWindow" => EngineCommand::MaximizeOrRestoreWindow,
+                "closeWindow" => EngineCommand::CloseWindow,
                 _ => {
                     return (
                         "400 Bad Request".to_owned(),
@@ -281,8 +301,18 @@ fn handle_api(method: &str, path: &str, body: &[u8], ctx: &ServerContext) -> (St
             ("200 OK".to_owned(), b"{\"ok\":true}".to_vec())
         }
         ("DELETE", "/api/storage/history") => {
+            #[derive(Deserialize)]
+            struct DeleteHistory {
+                id: Option<String>,
+            }
             if let Ok(store) = ctx.store.lock() {
-                let _ = store.clear_history();
+                if let Ok(req) = serde_json::from_slice::<DeleteHistory>(body)
+                    && let Some(id) = req.id
+                {
+                    let _ = store.delete_history_entry(&id);
+                } else {
+                    let _ = store.clear_history();
+                }
             }
             ("200 OK".to_owned(), b"{\"ok\":true}".to_vec())
         }
